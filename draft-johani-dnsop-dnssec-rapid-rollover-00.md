@@ -47,6 +47,25 @@ informative:
   RFC6781:
   RFC8080:
   RFC9615:
+  GIDNEY21:
+    title: "How to factor 2048 bit RSA integers in 8 hours using 20 million noisy qubits"
+    author:
+      - name: Craig Gidney
+      - name: Martin Ekerå
+    seriesinfo:
+      Quantum: "5, 433"
+    date: 2021
+  HAENER20:
+    title: "Improved Quantum Circuits for Elliptic Curve Discrete Logarithms"
+    author:
+      - name: Thomas Häner
+      - name: Samuel Jaques
+      - name: Michael Naehrig
+      - name: Martin Roetteler
+      - name: Mathias Soeken
+    seriesinfo:
+      PQCrypto: "2020, LNCS 12100"
+    date: 2020
   SUNTZU:
     title: "The Art of War, Chapter III"
     author:
@@ -282,6 +301,41 @@ corresponding DNSKEY exposed in the child zone.
 * **Pool depth three** is sufficient: one committed successor is
   always available for immediate flip, and a second remains
   available if the UPDATE to the parent is transiently delayed.
+
+
+# Limits of Applicability
+
+The rotation-interval floor is not arbitrarily small.  Resolver
+caching economics require DNSKEY and DS TTLs on the order of
+hours to a day; rotation faster than the longest relevant TTL
+requires a matching TTL reduction, with corresponding
+query-load, cache-efficiency and auth-server impact.  A
+realistic minimum rotation interval for deployed zones is
+therefore on the order of 10 to 24 hours, not minutes.
+
+Published resource estimates for Shor's algorithm against the
+current DNSSEC elliptic-curve signature algorithms are on the
+order of 10 hours using approximately 20 million physical qubits
+with surface-code error correction
+{{HAENER20}}{{GIDNEY21}}.  At those numbers, the direct
+rotation-interval-versus-attack-time margin is narrow.
+
+The scheme's security therefore rests on *economic* rather than
+*temporal* grounds: a single successful Shor's attack against a
+DNSSEC key consumes substantial quantum compute whose
+alternative use (offline decryption of long-secrecy ciphertext)
+is far more valuable to a capable adversary than DNS integrity
+over one rotation interval.
+
+The trajectory matters more than present figures.  Quantum
+attack time is expected to shrink as error-correction and
+gate-level improvements accumulate, while the DNS-side rotation
+floor is essentially fixed by resolver caching.  The approach
+described here should therefore be understood as a **bridge**:
+applicable for as long as the attack time against current DNSSEC
+signature algorithms exceeds the practical rotation floor,
+buying the DNSSEC ecosystem time to migrate to a PQC-safe wire
+format or to a successor mechanism.
 
 
 # Security Considerations
