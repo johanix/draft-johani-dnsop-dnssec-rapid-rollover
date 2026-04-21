@@ -47,6 +47,35 @@ informative:
   RFC6781:
   RFC8080:
   RFC9615:
+  GIDNEY21:
+    title: "How to factor 2048 bit RSA integers in 8 hours using 20 million noisy qubits"
+    author:
+      - name: Craig Gidney
+      - name: Martin Ekerå
+    seriesinfo:
+      Quantum: "5, 433"
+    date: 2021
+  HAENER20:
+    title: "Improved Quantum Circuits for Elliptic Curve Discrete Logarithms"
+    author:
+      - name: Thomas Häner
+      - name: Samuel Jaques
+      - name: Michael Naehrig
+      - name: Martin Roetteler
+      - name: Mathias Soeken
+    seriesinfo:
+      PQCrypto: "2020, LNCS 12100"
+    date: 2020
+  WEBBER22:
+    title: "The impact of hardware specifications on reaching quantum advantage in the fault tolerant regime"
+    author:
+      - name: Mark Webber
+      - name: Vincent Elfving
+      - name: Sebastian Weidt
+      - name: Winfried K. Hensinger
+    seriesinfo:
+      AVS Quantum Science: "4, 013801"
+    date: 2022
   SUNTZU:
     title: "The Art of War, Chapter III"
     author:
@@ -139,6 +168,52 @@ The adversary's cost is therefore:
 The defender's response is to shrink the interval during which a
 specific public key is visible.  That is, to accelerate key
 rollover.
+
+### Estimated Time to Break
+
+Published resource estimates for Shor's algorithm against the
+signature algorithms currently used in DNSSEC are summarized
+below.  Figures assume surface-code error correction at physical
+gate error rate around 10^-3 and are taken from, or extrapolated
+from, the cited resource-estimation literature.
+
+| Algorithm       | Logical qubits | Physical qubits | Wall-clock | Primary source |
+|:----------------|---------------:|----------------:|-----------:|:---------------|
+| RSA-2048        |         ~4,100 |          ~20 M  |     ~8 h   | {{GIDNEY21}}   |
+| RSA-4096        |         ~8,000 |   2-4x RSA-2048 |  ~1-2 days | (scaling)      |
+| ECDSA P-256     |         ~2,900 |          ~300 M |  hours-day | {{HAENER20}} (*)  |
+| Ed25519         |         ~2,800 |   similar P-256 |    similar | (derived)      |
+| Ed448           |         ~5,000 |      larger     | order of days | (scaling)   |
+
+(*) The primary ECC resource-estimation literature publishes
+logical qubit counts and gate counts; surface-code
+physical-qubit and wall-clock figures for P-256 and Curve25519
+have not been published authoritatively and are cited here as
+order-of-magnitude extrapolations.
+
+### The Qubit-Count/Time Trade-off
+
+Shor's algorithm is fundamentally sequential: the dominant
+modular-exponentiation circuit cannot be parallelized beyond
+modest constant factors {{GIDNEY21}}.  An adversary with more
+physical qubits than the algorithm requires is not rewarded with
+a proportional speedup; additional qubits primarily buy
+
+* larger surface-code distance (lower logical error rate, longer
+  computations feasible), and
+* more parallel magic-state distillation factories.
+
+Webber et al. {{WEBBER22}} explicitly sweep this trade-off for
+RSA-2048: approximately 13 million qubits for a one-day break
+versus 317 million qubits for a one-hour break.  The apparent
+near-linear scaling in that range is bought with distillation
+parallelism, not by parallelizing Shor itself.
+
+Consequently, within the range of realistic attacker hardware,
+the wall-clock break time for any of the algorithms above is
+best understood as being on the order of hours to a day or more,
+not minutes.  Below the logical-qubit threshold the algorithm
+cannot run at all.
 
 
 # Keeping DNSSEC on the Wire
@@ -282,6 +357,72 @@ corresponding DNSKEY exposed in the child zone.
 * **Pool depth three** is sufficient: one committed successor is
   always available for immediate flip, and a second remains
   available if the UPDATE to the parent is transiently delayed.
+
+
+# Limits of Applicability
+
+## TTL Floor on Rotation Cadence
+
+The rotation-interval floor is not arbitrarily small.  Resolver
+caching economics require DNSKEY and DS TTLs on the order of
+hours to a day; rotation faster than the longest relevant TTL
+requires a matching TTL reduction, with corresponding
+query-load, cache-efficiency and auth-server impact.  A
+realistic minimum rotation interval for deployed zones is
+therefore on the order of 10 to 24 hours, not minutes.
+
+## Zone-Signing Throughput
+
+A second operational floor is the cost of regenerating zone
+signatures.  Every rotation requires the entire zone's RRSIG set
+to be re-signed with the new key (or re-signed transitively if
+the ZSK is rolled on the same cadence).
+
+For most deployments this is inexpensive.  ECDSA-P256 signing
+runs at tens of thousands of signatures per core-second on
+commodity hardware, and a zone of a million RRsets re-signs in a
+small number of minutes on a single server.
+
+Some deployments need to size for it explicitly.  As reference
+points:
+
+* The .SE zone has approximately 1.5 million delegations, of
+  which roughly 60% are DNSSEC-signed, and re-signs in under one
+  hour.
+* The .DE zone is about ten times larger but has under 10%
+  signed delegations, which places it in a similar order of
+  re-signing work per rotation.
+
+Large DNS hosting providers with many signed customer zones, and
+very large TLDs with high signed-delegation ratios, should size
+their signing infrastructure for the intended rotation cadence
+before adoption.  HSM-gated signing paths in particular may
+impose throughput limits that dominate the operational rotation
+floor.
+
+## Margin, Economics, and Trajectory
+
+Comparing the practical rotation floor (hours to a day, per
+{{ttl-floor}} and {{zone-signing-throughput}}) with published
+Shor's resource estimates ({{estimated-time-to-break}}), the
+direct rotation-interval-versus-attack-time margin is not wide.
+It is, however, not zero: a single successful Shor's attack
+against a DNSSEC key consumes substantial quantum compute whose
+alternative use (offline decryption of long-secrecy ciphertext)
+is far more valuable to a capable adversary than DNS integrity
+over one rotation interval.  The scheme's security rests
+primarily on this *economic* argument rather than on a wide
+temporal gap.
+
+The trajectory matters more than present figures.  Quantum
+attack time is expected to shrink as error-correction and
+gate-level improvements accumulate, while the DNS-side rotation
+floor is essentially fixed by resolver caching and zone-signing
+throughput.  The approach described here should therefore be
+understood as a **bridge**: applicable for as long as the attack
+time against current DNSSEC signature algorithms exceeds the
+practical rotation floor, buying the DNSSEC ecosystem time to
+migrate to a PQC-safe wire format or to a successor mechanism.
 
 
 # Security Considerations
